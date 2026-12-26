@@ -202,15 +202,15 @@ jobs:
           package com.mc1h.funtimeah;
 
           import net.minecraft.component.DataComponentTypes;
-          import net.minecraft.component.type.ItemEnchantmentsComponent;
           import net.minecraft.component.type.LoreComponent;
           import net.minecraft.component.type.NbtComponent;
           import net.minecraft.enchantment.Enchantment;
+          import net.minecraft.enchantment.EnchantmentHelper;
           import net.minecraft.enchantment.Enchantments;
           import net.minecraft.item.ItemStack;
           import net.minecraft.nbt.NbtCompound;
           import net.minecraft.registry.Registries;
-          import net.minecraft.registry.entry.RegistryEntry;
+          import net.minecraft.registry.RegistryKey;
           import net.minecraft.text.Text;
 
           import java.util.*;
@@ -258,10 +258,8 @@ jobs:
                   return false;
               }
 
-              private static int getVanillaLevel(ItemStack stack, RegistryEntry<Enchantment> ench) {
-                  ItemEnchantmentsComponent comp = stack.get(DataComponentTypes.ENCHANTMENTS);
-                  if (comp == null) return 0;
-                  return comp.getLevel(ench);
+              private static int getVanillaLevel(ItemStack stack, RegistryKey<Enchantment> key) {
+                  return EnchantmentHelper.getLevel(key, stack);
               }
 
               public static String extractText(ItemStack stack) {
@@ -371,7 +369,7 @@ jobs:
                   int baseX = acc.getGuiX();
                   int baseY = acc.getGuiY();
 
-                  for (Slot slot : screen.slots) {
+                  for (Slot slot : acc.getSlots()) {
                       ItemStack stack = slot.getStack();
                       if (stack.isEmpty()) continue;
                       ItemAnalyzer.Result res = ItemAnalyzer.analyze(stack);
@@ -523,8 +521,11 @@ jobs:
           package com.mc1h.funtimeah.mixin;
 
           import net.minecraft.client.gui.screen.ingame.HandledScreen;
+          import net.minecraft.screen.slot.Slot;
           import org.spongepowered.asm.mixin.Mixin;
           import org.spongepowered.asm.mixin.gen.Accessor;
+
+          import java.util.List;
 
           @Mixin(HandledScreen.class)
           public interface HandledScreenAccessor {
@@ -533,6 +534,9 @@ jobs:
 
               @Accessor("y")
               int getGuiY();
+
+              @Accessor("slots")
+              List<Slot> getSlots();
           }
           EOF
 

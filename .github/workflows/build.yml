@@ -202,15 +202,16 @@ jobs:
           package com.mc1h.funtimeah;
 
           import net.minecraft.component.DataComponentTypes;
+          import net.minecraft.component.type.ItemEnchantmentsComponent;
           import net.minecraft.component.type.LoreComponent;
           import net.minecraft.component.type.NbtComponent;
           import net.minecraft.enchantment.Enchantment;
-          import net.minecraft.enchantment.EnchantmentHelper;
           import net.minecraft.enchantment.Enchantments;
           import net.minecraft.item.ItemStack;
           import net.minecraft.nbt.NbtCompound;
           import net.minecraft.registry.Registries;
           import net.minecraft.registry.RegistryKey;
+          import net.minecraft.registry.entry.RegistryEntry;
           import net.minecraft.text.Text;
 
           import java.util.*;
@@ -259,7 +260,14 @@ jobs:
               }
 
               private static int getVanillaLevel(ItemStack stack, RegistryKey<Enchantment> key) {
-                  return EnchantmentHelper.getLevel(key, stack);
+                  ItemEnchantmentsComponent comp = stack.get(DataComponentTypes.ENCHANTMENTS);
+                  if (comp == null) return 0;
+                  for (RegistryEntry<Enchantment> entry : comp.getEnchantments()) {
+                      if (entry.matchesKey(key)) {
+                          return comp.getLevel(entry);
+                      }
+                  }
+                  return 0;
               }
 
               public static String extractText(ItemStack stack) {

@@ -18,7 +18,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.11"
+          gradle-version: "8.14"
 
       - name: Resolve Yarn + Fabric API for 1.21.11
         id: ver
@@ -77,7 +77,7 @@ jobs:
 
           printf '%s\n' \
             "plugins {" \
-            "    id 'fabric-loom' version '1.9-SNAPSHOT'" \
+            "    id 'fabric-loom' version '1.11-SNAPSHOT'" \
             "    id 'maven-publish'" \
             "}" \
             "version = project.mod_version" \

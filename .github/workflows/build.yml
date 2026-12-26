@@ -18,12 +18,16 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.10"
+          gradle-version: "8.11"
 
-      - name: Ensure required files exist
+      - name: Generate project files
         shell: bash
         run: |
-          test -f settings.gradle || printf '%s\n' \
+          set -e
+          mkdir -p src/main/java/com/mc1h/funtimeah/mixin
+          mkdir -p src/main/resources
+
+          printf '%s\n' \
             "pluginManagement {" \
             "    repositories {" \
             "        maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }" \
@@ -33,7 +37,7 @@ jobs:
             "}" \
             "rootProject.name = 'funtime_highlighter'" > settings.gradle
 
-          test -f gradle.properties || printf '%s\n' \
+          printf '%s\n' \
             "org.gradle.jvmargs=-Xmx3G" \
             "org.gradle.parallel=true" \
             "minecraft_version=1.21.1" \
@@ -44,7 +48,7 @@ jobs:
             "maven_group=com.mc1h.funtimeah" \
             "archives_base_name=funtime_highlighter" > gradle.properties
 
-          test -f build.gradle || printf '%s\n' \
+          printf '%s\n' \
             "plugins {" \
             "    id 'fabric-loom' version '1.9-SNAPSHOT'" \
             "    id 'maven-publish'" \
@@ -75,8 +79,462 @@ jobs:
             "    targetCompatibility = JavaVersion.VERSION_21" \
             "}" > build.gradle
 
-      - name: Show project tree
-        run: find . -maxdepth 6 -not -path './.git/*' -not -path './.gradle/*'
+          cat > src/main/resources/fabric.mod.json <<'EOF'
+          {
+            "schemaVersion": 1,
+            "id": "funtime_highlighter",
+            "version": "${version}",
+            "name": "FunTime AH Highlighter",
+            "description": "Highlights valuable items in inventory and FunTime AH. Y = toggle, K = config.",
+            "authors": ["mc1h"],
+            "environment": "client",
+            "entrypoints": {
+              "client": ["com.mc1h.funtimeah.FunTimeAHMod"]
+            },
+            "mixins": [
+              { "config": "funtime_highlighter.mixins.json", "environment": "client" }
+            ],
+            "depends": {
+              "fabricloader": ">=0.16.0",
+              "minecraft": ">=1.21.1 <1.21.5",
+              "java": ">=21",
+              "fabric-api": "*"
+            }
+          }
+          EOF
+
+          cat > src/main/resources/funtime_highlighter.mixins.json <<'EOF'
+          {
+            "required": true,
+            "minVersion": "0.8",
+            "package": "com.mc1h.funtimeah.mixin",
+            "compatibilityLevel": "JAVA_21",
+            "client": ["HandledScreenAccessor"],
+            "injectors": { "defaultRequire": 1 }
+          }
+          EOF
+
+          cat > src/main/java/com/mc1h/funtimeah/HighlighterConfig.java <<'EOF'
+          package com.mc1h.funtimeah;
+
+          import net.fabricmc.loader.api.FabricLoader;
+          import java.io.*;
+          import java.nio.file.Path;
+          import java.util.Properties;
+
+          public class HighlighterConfig {
+              public static boolean enabled = true;
+              public static boolean armorRepairGreen = true;
+              public static boolean thornsRed = true;
+              public static boolean maceGreen = true;
+              public static boolean pickaxeGreen = true;
+              public static boolean funtimeSwordGreen = true;
+              public static boolean showTooltip = true;
+
+              public static int minEfficiency = 1, maxEfficiency = 10;
+              public static int minDensity = 1, maxDensity = 5;
+              public static int minSharpness = 1, maxSharpness = 7;
+              public static int minPoison = 1, maxPoison = 3;
+              public static int minVampirism = 1, maxVampirism = 3;
+              public static int minOxidation = 1, maxOxidation = 3;
+
+              private static final Path CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("funtime_highlighter.properties");
+
+              public static void load() {
+                  try {
+                      File f = CONFIG_PATH.toFile();
+                      if (!f.exists()) { save(); return; }
+                      Properties p = new Properties();
+                      try (InputStream is = new FileInputStream(f)) { p.load(is); }
+                      enabled = Boolean.parseBoolean(p.getProperty("enabled", "true"));
+                      armorRepairGreen = Boolean.parseBoolean(p.getProperty("armorRepairGreen", "true"));
+                      thornsRed = Boolean.parseBoolean(p.getProperty("thornsRed", "true"));
+                      maceGreen = Boolean.parseBoolean(p.getProperty("maceGreen", "true"));
+                      pickaxeGreen = Boolean.parseBoolean(p.getProperty("pickaxeGreen", "true"));
+                      funtimeSwordGreen = Boolean.parseBoolean(p.getProperty("funtimeSwordGreen", "true"));
+                      showTooltip = Boolean.parseBoolean(p.getProperty("showTooltip", "true"));
+                      minEfficiency = Integer.parseInt(p.getProperty("minEfficiency", "1"));
+                      maxEfficiency = Integer.parseInt(p.getProperty("maxEfficiency", "10"));
+                      minDensity = Integer.parseInt(p.getProperty("minDensity", "1"));
+                      maxDensity = Integer.parseInt(p.getProperty("maxDensity", "5"));
+                      minSharpness = Integer.parseInt(p.getProperty("minSharpness", "1"));
+                      maxSharpness = Integer.parseInt(p.getProperty("maxSharpness", "7"));
+                      minPoison = Integer.parseInt(p.getProperty("minPoison", "1"));
+                      maxPoison = Integer.parseInt(p.getProperty("maxPoison", "3"));
+                      minVampirism = Integer.parseInt(p.getProperty("minVampirism", "1"));
+                      maxVampirism = Integer.parseInt(p.getProperty("maxVampirism", "3"));
+                      minOxidation = Integer.parseInt(p.getProperty("minOxidation", "1"));
+                      maxOxidation = Integer.parseInt(p.getProperty("maxOxidation", "3"));
+                  } catch (Throwable ignored) {}
+              }
+
+              public static void save() {
+                  try {
+                      File f = CONFIG_PATH.toFile();
+                      if (f.getParentFile() != null) f.getParentFile().mkdirs();
+                      Properties p = new Properties();
+                      p.setProperty("enabled", String.valueOf(enabled));
+                      p.setProperty("armorRepairGreen", String.valueOf(armorRepairGreen));
+                      p.setProperty("thornsRed", String.valueOf(thornsRed));
+                      p.setProperty("maceGreen", String.valueOf(maceGreen));
+                      p.setProperty("pickaxeGreen", String.valueOf(pickaxeGreen));
+                      p.setProperty("funtimeSwordGreen", String.valueOf(funtimeSwordGreen));
+                      p.setProperty("showTooltip", String.valueOf(showTooltip));
+                      p.setProperty("minEfficiency", String.valueOf(minEfficiency));
+                      p.setProperty("maxEfficiency", String.valueOf(maxEfficiency));
+                      p.setProperty("minDensity", String.valueOf(minDensity));
+                      p.setProperty("maxDensity", String.valueOf(maxDensity));
+                      p.setProperty("minSharpness", String.valueOf(minSharpness));
+                      p.setProperty("maxSharpness", String.valueOf(maxSharpness));
+                      p.setProperty("minPoison", String.valueOf(minPoison));
+                      p.setProperty("maxPoison", String.valueOf(maxPoison));
+                      p.setProperty("minVampirism", String.valueOf(minVampirism));
+                      p.setProperty("maxVampirism", String.valueOf(maxVampirism));
+                      p.setProperty("minOxidation", String.valueOf(minOxidation));
+                      p.setProperty("maxOxidation", String.valueOf(maxOxidation));
+                      try (OutputStream os = new FileOutputStream(f)) { p.store(os, "FunTime Highlighter Config"); }
+                  } catch (Throwable ignored) {}
+              }
+          }
+          EOF
+
+          cat > src/main/java/com/mc1h/funtimeah/ItemAnalyzer.java <<'EOF'
+          package com.mc1h.funtimeah;
+
+          import net.minecraft.component.DataComponentTypes;
+          import net.minecraft.component.type.ItemEnchantmentsComponent;
+          import net.minecraft.component.type.LoreComponent;
+          import net.minecraft.component.type.NbtComponent;
+          import net.minecraft.enchantment.Enchantment;
+          import net.minecraft.enchantment.Enchantments;
+          import net.minecraft.item.ItemStack;
+          import net.minecraft.nbt.NbtCompound;
+          import net.minecraft.registry.Registries;
+          import net.minecraft.registry.entry.RegistryEntry;
+          import net.minecraft.text.Text;
+
+          import java.util.*;
+          import java.util.regex.Matcher;
+          import java.util.regex.Pattern;
+
+          public class ItemAnalyzer {
+              public enum HighlightType { NONE, GREEN_ARMOR, GREEN_MACE, GREEN_PICKAXE, GREEN_SWORD, RED_THORNS }
+
+              public static class Result {
+                  public final HighlightType type;
+                  public final List<String> reasons;
+                  public Result(HighlightType type, List<String> reasons) { this.type = type; this.reasons = reasons; }
+                  public boolean isHighlighted() { return type != HighlightType.NONE; }
+              }
+
+              private static int parseLevel(String raw) {
+                  if (raw == null) return 0;
+                  String s = raw.trim().toUpperCase(Locale.ROOT);
+                  switch (s) {
+                      case "I": return 1; case "II": return 2; case "III": return 3;
+                      case "IV": return 4; case "V": return 5; case "VI": return 6;
+                      case "VII": return 7; case "VIII": return 8; case "IX": return 9;
+                      case "X": return 10;
+                      default:
+                          try { return Integer.parseInt(s); } catch (Exception e) { return 0; }
+                  }
+              }
+
+              private static int findLevelFromText(String text, String[] keys) {
+                  for (String key : keys) {
+                      Pattern p = Pattern.compile("(?i)" + Pattern.quote(key) + "\\s*[:\\-]?\\s*([0-9]{1,2}|X|IX|IV|V?I{0,3})\\b");
+                      Matcher m = p.matcher(text);
+                      if (m.find()) {
+                          int lvl = parseLevel(m.group(1));
+                          if (lvl > 0) return lvl;
+                      }
+                  }
+                  return 0;
+              }
+
+              private static boolean containsKeyword(String text, String[] keys) {
+                  String low = text.toLowerCase(Locale.ROOT);
+                  for (String k : keys) if (low.contains(k.toLowerCase(Locale.ROOT))) return true;
+                  return false;
+              }
+
+              private static int getVanillaLevel(ItemStack stack, RegistryEntry<Enchantment> ench) {
+                  ItemEnchantmentsComponent comp = stack.get(DataComponentTypes.ENCHANTMENTS);
+                  if (comp == null) return 0;
+                  return comp.getLevel(ench);
+              }
+
+              public static String extractText(ItemStack stack) {
+                  StringBuilder sb = new StringBuilder();
+                  LoreComponent lore = stack.get(DataComponentTypes.LORE);
+                  if (lore != null) {
+                      for (Text line : lore.lines()) sb.append(line.getString()).append("\n");
+                  }
+                  NbtComponent custom = stack.get(DataComponentTypes.CUSTOM_DATA);
+                  if (custom != null) {
+                      NbtCompound nbt = custom.copyNbt();
+                      sb.append(nbt.toString()).append("\n");
+                  }
+                  return sb.toString();
+              }
+
+              public static Result analyze(ItemStack stack) {
+                  List<String> reasons = new ArrayList<>();
+                  if (stack == null || stack.isEmpty()) return new Result(HighlightType.NONE, reasons);
+                  String id = Registries.ITEM.getId(stack.getItem()).getPath();
+                  String text = extractText(stack);
+
+                  boolean hasThorns = getVanillaLevel(stack, Enchantments.THORNS) > 0
+                          || findLevelFromText(text, new String[]{"Шипы", "Thorns"}) > 0
+                          || containsKeyword(text, new String[]{"Шипы", "Thorns"});
+
+                  if (HighlighterConfig.thornsRed && hasThorns
+                          && (id.contains("helmet") || id.contains("chestplate") || id.contains("leggings") || id.contains("boots"))) {
+                      reasons.add("Броня с Шипами (красный)");
+                      return new Result(HighlightType.RED_THORNS, reasons);
+                  }
+
+                  if (HighlighterConfig.armorRepairGreen && id.startsWith("netherite_")
+                          && (id.contains("helmet") || id.contains("chestplate") || id.contains("leggings") || id.contains("boots"))) {
+                      boolean hasRepair = getVanillaLevel(stack, Enchantments.UNBREAKING) > 0
+                              || getVanillaLevel(stack, Enchantments.MENDING) > 0
+                              || containsKeyword(text, new String[]{"Починка", "Прочность", "Unbreaking", "Mending"})
+                              || stack.getDamage() > 0;
+                      if (hasRepair) {
+                          reasons.add("Незеритовая броня на починку (зеленый)");
+                          return new Result(HighlightType.GREEN_ARMOR, reasons);
+                      }
+                  }
+
+                  if (HighlighterConfig.maceGreen && id.equals("mace")) {
+                      int density = Math.max(getVanillaLevel(stack, Enchantments.DENSITY),
+                              findLevelFromText(text, new String[]{"Плотность", "Density"}));
+                      int breach = Math.max(Math.max(getVanillaLevel(stack, Enchantments.BREACH), getVanillaLevel(stack, Enchantments.SHARPNESS)),
+                              findLevelFromText(text, new String[]{"Острата", "Пробивание", "Острота", "Breach", "Sharpness"}));
+                      boolean dOk = density >= HighlighterConfig.minDensity && density <= HighlighterConfig.maxDensity;
+                      boolean bOk = breach >= HighlighterConfig.minSharpness && breach <= HighlighterConfig.maxSharpness;
+                      if (dOk && bOk) {
+                          reasons.add("Булава: Плотность " + density + ", Острата " + breach + " (зеленый)");
+                          return new Result(HighlightType.GREEN_MACE, reasons);
+                      }
+                  }
+
+                  if (HighlighterConfig.pickaxeGreen && id.equals("netherite_pickaxe")) {
+                      int eff = Math.max(getVanillaLevel(stack, Enchantments.EFFICIENCY),
+                              findLevelFromText(text, new String[]{"Эффективность", "Efficiency"}));
+                      boolean repair = getVanillaLevel(stack, Enchantments.UNBREAKING) > 0
+                              || getVanillaLevel(stack, Enchantments.MENDING) > 0
+                              || containsKeyword(text, new String[]{"Починка", "Прочность", "Unbreaking", "Mending"});
+                      if (eff >= HighlighterConfig.minEfficiency && eff <= HighlighterConfig.maxEfficiency && repair) {
+                          reasons.add("Кирка: Эффективность " + eff + " + Починка (зеленый)");
+                          return new Result(HighlightType.GREEN_PICKAXE, reasons);
+                      }
+                  }
+
+                  if (HighlighterConfig.funtimeSwordGreen && id.equals("netherite_sword")) {
+                      int poison = findLevelFromText(text, new String[]{"Яд", "Poison"});
+                      int vamp = findLevelFromText(text, new String[]{"Вампиризм", "Vampirism"});
+                      int oxid = findLevelFromText(text, new String[]{"Окисление", "Oxidation"});
+                      int sharp = Math.max(getVanillaLevel(stack, Enchantments.SHARPNESS),
+                              findLevelFromText(text, new String[]{"Острота", "Острата", "Sharpness"}));
+                      boolean repair = getVanillaLevel(stack, Enchantments.UNBREAKING) > 0
+                              || getVanillaLevel(stack, Enchantments.MENDING) > 0
+                              || containsKeyword(text, new String[]{"Починка", "Прочность", "Unbreaking", "Mending"});
+                      boolean pOk = poison >= HighlighterConfig.minPoison && poison <= HighlighterConfig.maxPoison;
+                      boolean vOk = vamp >= HighlighterConfig.minVampirism && vamp <= HighlighterConfig.maxVampirism;
+                      boolean oOk = oxid >= HighlighterConfig.minOxidation && oxid <= HighlighterConfig.maxOxidation;
+                      boolean sOk = sharp >= HighlighterConfig.minSharpness && sharp <= HighlighterConfig.maxSharpness;
+                      if (pOk && vOk && oOk && repair && sOk) {
+                          reasons.add(String.format("Меч FunTime: Яд %d, Вампиризм %d, Окисление %d, Острота %d, Починка (зеленый)", poison, vamp, oxid, sharp));
+                          return new Result(HighlightType.GREEN_SWORD, reasons);
+                      }
+                  }
+
+                  return new Result(HighlightType.NONE, reasons);
+              }
+          }
+          EOF
+
+          cat > src/main/java/com/mc1h/funtimeah/SlotOverlay.java <<'EOF'
+          package com.mc1h.funtimeah;
+
+          import com.mc1h.funtimeah.mixin.HandledScreenAccessor;
+          import net.minecraft.client.gui.DrawContext;
+          import net.minecraft.client.gui.screen.ingame.HandledScreen;
+          import net.minecraft.item.ItemStack;
+          import net.minecraft.screen.slot.Slot;
+
+          public class SlotOverlay {
+              public static void renderAll(HandledScreen<?> screen, DrawContext context) {
+                  if (!HighlighterConfig.enabled) return;
+                  HandledScreenAccessor acc = (HandledScreenAccessor) screen;
+                  int baseX = acc.getGuiX();
+                  int baseY = acc.getGuiY();
+
+                  for (Slot slot : screen.slots) {
+                      ItemStack stack = slot.getStack();
+                      if (stack.isEmpty()) continue;
+                      ItemAnalyzer.Result res = ItemAnalyzer.analyze(stack);
+                      if (!res.isHighlighted()) continue;
+
+                      int x = baseX + slot.x;
+                      int y = baseY + slot.y;
+                      int borderColor = res.type == ItemAnalyzer.HighlightType.RED_THORNS ? 0xFFFF2020 : 0xFF00FF44;
+                      int fillColor   = res.type == ItemAnalyzer.HighlightType.RED_THORNS ? 0x66FF0000 : 0x5500FF00;
+
+                      context.fill(x, y, x + 16, y + 16, fillColor);
+                      context.drawBorder(x - 1, y - 1, 18, 18, borderColor);
+                  }
+              }
+          }
+          EOF
+
+          cat > src/main/java/com/mc1h/funtimeah/ConfigScreen.java <<'EOF'
+          package com.mc1h.funtimeah;
+
+          import net.minecraft.client.gui.DrawContext;
+          import net.minecraft.client.gui.screen.Screen;
+          import net.minecraft.client.gui.widget.ButtonWidget;
+          import net.minecraft.text.Text;
+
+          public class ConfigScreen extends Screen {
+              public ConfigScreen() { super(Text.literal("FunTime Highlighter Config")); }
+
+              @Override
+              protected void init() {
+                  int cx = this.width / 2;
+                  int y = 40;
+                  addToggle(cx - 160, y, "Подсветка: ", () -> HighlighterConfig.enabled, v -> HighlighterConfig.enabled = v); y += 24;
+                  addToggle(cx - 160, y, "Незерит броня: ", () -> HighlighterConfig.armorRepairGreen, v -> HighlighterConfig.armorRepairGreen = v); y += 24;
+                  addToggle(cx - 160, y, "Броня Шипы: ", () -> HighlighterConfig.thornsRed, v -> HighlighterConfig.thornsRed = v); y += 24;
+                  addToggle(cx - 160, y, "Булава: ", () -> HighlighterConfig.maceGreen, v -> HighlighterConfig.maceGreen = v); y += 24;
+                  addToggle(cx - 160, y, "Кирка: ", () -> HighlighterConfig.pickaxeGreen, v -> HighlighterConfig.pickaxeGreen = v); y += 24;
+                  addToggle(cx - 160, y, "Меч FunTime: ", () -> HighlighterConfig.funtimeSwordGreen, v -> HighlighterConfig.funtimeSwordGreen = v); y += 24;
+                  addToggle(cx - 160, y, "Тултип: ", () -> HighlighterConfig.showTooltip, v -> HighlighterConfig.showTooltip = v); y += 30;
+
+                  addLevelBtn(cx - 160, y, "Эффект. мин", () -> HighlighterConfig.minEfficiency, v -> HighlighterConfig.minEfficiency = v, 1, 10);
+                  addLevelBtn(cx + 10, y, "макс", () -> HighlighterConfig.maxEfficiency, v -> HighlighterConfig.maxEfficiency = v, 1, 10); y += 24;
+                  addLevelBtn(cx - 160, y, "Плотн. мин", () -> HighlighterConfig.minDensity, v -> HighlighterConfig.minDensity = v, 1, 5);
+                  addLevelBtn(cx + 10, y, "макс", () -> HighlighterConfig.maxDensity, v -> HighlighterConfig.maxDensity = v, 1, 5); y += 24;
+                  addLevelBtn(cx - 160, y, "Остр. мин", () -> HighlighterConfig.minSharpness, v -> HighlighterConfig.minSharpness = v, 1, 7);
+                  addLevelBtn(cx + 10, y, "макс", () -> HighlighterConfig.maxSharpness, v -> HighlighterConfig.maxSharpness = v, 1, 7); y += 30;
+
+                  addDrawableChild(ButtonWidget.builder(Text.literal("Сохранить и закрыть"), btn -> {
+                      HighlighterConfig.save();
+                      this.close();
+                  }).dimensions(cx - 100, y, 200, 20).build());
+              }
+
+              private void addToggle(int x, int y, String label, java.util.function.Supplier<Boolean> get, java.util.function.Consumer<Boolean> set) {
+                  ButtonWidget btn = ButtonWidget.builder(Text.literal(label + (get.get() ? "ВКЛ" : "ВЫКЛ")), b -> {
+                      set.accept(!get.get());
+                      b.setMessage(Text.literal(label + (get.get() ? "ВКЛ" : "ВЫКЛ")));
+                  }).dimensions(x, y, 320, 20).build();
+                  addDrawableChild(btn);
+              }
+
+              private void addLevelBtn(int x, int y, String label, java.util.function.Supplier<Integer> get, java.util.function.Consumer<Integer> set, int min, int max) {
+                  ButtonWidget btn = ButtonWidget.builder(Text.literal(label + ": " + get.get()), b -> {
+                      int next = get.get() + 1;
+                      if (next > max) next = min;
+                      set.accept(next);
+                      b.setMessage(Text.literal(label + ": " + get.get()));
+                  }).dimensions(x, y, label.equals("макс") ? 50 : 160, 20).build();
+                  addDrawableChild(btn);
+              }
+
+              @Override
+              public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+                  this.renderBackground(ctx, mouseX, mouseY, delta);
+                  ctx.drawCenteredTextWithShadow(this.textRenderer, "FunTime Highlighter 1.21.1", this.width / 2, 15, 0xFFFFFF);
+                  super.render(ctx, mouseX, mouseY, delta);
+              }
+
+              @Override
+              public boolean shouldPause() { return false; }
+          }
+          EOF
+
+          cat > src/main/java/com/mc1h/funtimeah/FunTimeAHMod.java <<'EOF'
+          package com.mc1h.funtimeah;
+
+          import net.fabricmc.api.ClientModInitializer;
+          import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+          import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
+          import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+          import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+          import net.minecraft.client.gui.screen.ingame.HandledScreen;
+          import net.minecraft.client.option.KeyBinding;
+          import net.minecraft.client.util.InputUtil;
+          import net.minecraft.text.Text;
+          import net.minecraft.util.Formatting;
+          import org.lwjgl.glfw.GLFW;
+
+          public class FunTimeAHMod implements ClientModInitializer {
+              private static KeyBinding toggleKey;
+              private static KeyBinding configKey;
+
+              @Override
+              public void onInitializeClient() {
+                  HighlighterConfig.load();
+
+                  toggleKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                          "key.funtimeah.toggle", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_Y, "category.funtimeah"));
+                  configKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                          "key.funtimeah.config", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_K, "category.funtimeah"));
+
+                  ClientTickEvents.END_CLIENT_TICK.register(client -> {
+                      while (toggleKey.wasPressed()) {
+                          HighlighterConfig.enabled = !HighlighterConfig.enabled;
+                          HighlighterConfig.save();
+                          if (client.player != null) {
+                              client.player.sendMessage(Text.literal("[AH Highlighter] Подсветка: " +
+                                      (HighlighterConfig.enabled ? "ВКЛ" : "ВЫКЛ")), true);
+                          }
+                      }
+                      while (configKey.wasPressed()) {
+                          if (client.currentScreen == null) {
+                              client.setScreen(new ConfigScreen());
+                          }
+                      }
+                  });
+
+                  ItemTooltipCallback.EVENT.register((stack, context, type, lines) -> {
+                      if (!HighlighterConfig.enabled || !HighlighterConfig.showTooltip) return;
+                      ItemAnalyzer.Result res = ItemAnalyzer.analyze(stack);
+                      if (!res.isHighlighted()) return;
+                      for (String r : res.reasons) {
+                          lines.add(Text.literal("[AH] " + r).formatted(Formatting.GRAY));
+                      }
+                  });
+
+                  ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
+                      if (screen instanceof HandledScreen<?> hs) {
+                          ScreenEvents.afterRender(screen).register((s, drawContext, mouseX, mouseY, tickDelta) -> {
+                              SlotOverlay.renderAll(hs, drawContext);
+                          });
+                      }
+                  });
+              }
+          }
+          EOF
+
+          cat > src/main/java/com/mc1h/funtimeah/mixin/HandledScreenAccessor.java <<'EOF'
+          package com.mc1h.funtimeah.mixin;
+
+          import net.minecraft.client.gui.screen.ingame.HandledScreen;
+          import org.spongepowered.asm.mixin.Mixin;
+          import org.spongepowered.asm.mixin.gen.Accessor;
+
+          @Mixin(HandledScreen.class)
+          public interface HandledScreenAccessor {
+              @Accessor("x")
+              int getGuiX();
+
+              @Accessor("y")
+              int getGuiY();
+          }
+          EOF
 
       - name: Build
         run: gradle build --no-daemon --stacktrace
